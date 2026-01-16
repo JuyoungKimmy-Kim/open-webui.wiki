@@ -82,7 +82,7 @@
 
 ## 커스터마이징 가능 여부  
                                                                                                                                                                              
-│ 항목  │ 방법 | 
+| 항목 | 방법 | 
 | --- | ---|       
 | Document Loader | 환경변수 CONTENT_EXTRACTION_ENGINE |
 | Chunk Size/Overlap | 환경변수 또는 Admin UI |
