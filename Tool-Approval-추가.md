@@ -159,3 +159,5 @@ FE --> User: 결과 표시
 
 @enduml
 ```
+<img width="1085" height="673" alt="image" src="https://github.com/user-attachments/assets/b75e95dd-3056-4ab7-bbdb-b28bbc994639" />
+
