@@ -117,3 +117,45 @@ Backend에서 AI가 tool을 실행하려고 하면, socket을 통해 Frontend에
 
   @enduml
 ```
+@startuml HITL Tool Approval Flow
+
+title Human-in-the-Loop (HITL) Tool Approval System
+
+actor User
+participant "Frontend" as FE
+participant "Middleware" as MW
+participant "Backend\n(LLM/Tool)" as BE
+
+== Chat Request ==
+User -> FE: 메시지 입력
+FE -> MW: POST /chat/completions
+MW -> BE: LLM 호출
+BE --> MW: tool_calls 응답
+
+== HITL Approval ==
+MW -> MW: tool_params 파싱
+MW -> FE: **tool:approval:request**\n(tool_name, arguments)
+FE -> User: 승인 모달 표시
+
+alt Approve / Always Allow
+    User -> FE: 승인
+    FE -> MW: **tool:approval:response**\n(status: approved)
+    MW -> MW: allowed_params 필터링
+    MW -> BE: Tool 실행
+    BE --> MW: tool_result
+    MW -> BE: LLM에 결과 전달
+    BE --> MW: 최종 응답
+else Deny / Timeout
+    User -> FE: 거부
+    FE -> MW: **tool:approval:response**\n(status: denied)
+    MW -> BE: "Tool denied" 전달
+    BE --> MW: 대체 응답
+end
+
+MW --> FE: 스트리밍 응답
+FE --> User: 결과 표시
+
+@enduml
+```uml
+
+```
