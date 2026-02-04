@@ -117,6 +117,8 @@ Backend에서 AI가 tool을 실행하려고 하면, socket을 통해 Frontend에
 
   @enduml
 ```
+
+```
 @startuml HITL Tool Approval Flow
 
 title Human-in-the-Loop (HITL) Tool Approval System
@@ -156,6 +158,4 @@ MW --> FE: 스트리밍 응답
 FE --> User: 결과 표시
 
 @enduml
-```uml
-
 ```
