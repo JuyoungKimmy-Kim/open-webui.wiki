@@ -28,3 +28,92 @@
 
 Backend에서 AI가 tool을 실행하려고 하면, socket을 통해 Frontend에 "이 tool 실행해도 될까요?"라는 승인 요청을 보냅니다. 이때 socket 연결이 계속 유지되고 있기 때문에 Backend는 연결을 끊지 않고 사용자의 응답을 기다릴 수 있습니다. 사용자가 화면에 뜬 다이얼로그에서 승인 또는 거부     
   버튼을 누르면, 그 응답이 callback을 통해 Backend로 전달됩니다. Backend는 이 응답을 받아서 승인이면 tool을 실행하고, 거부면 tool 실행을 건너뜁니다.   
+
+---
+
+```uml
+  @startuml HITL Tool Approval Flow
+
+  title Human-in-the-Loop (HITL) Tool Approval System
+
+  skinparam sequenceMessageAlign center
+  skinparam responseMessageBelowArrow true
+
+  actor User
+  participant "Frontend\n(Svelte)" as Frontend
+  participant "WebSocket\n(Socket.IO)" as WS
+  participant "Middleware\n(process_chat_response)" as Middleware
+  participant "ApprovalManager\n(hitl.py)" as HITL
+  participant "LLM\n(OpenAI/etc)" as LLM
+  participant "Tool\n(Function/MCP)" as Tool
+
+  == 1. 사용자 메시지 전송 ==
+  User -> Frontend: 메시지 입력
+  Frontend -> Middleware: POST /chat/completions
+
+  == 2. LLM 응답 (Tool Call 포함) ==
+  Middleware -> LLM: 메시지 전송
+  LLM --> Middleware: tool_calls 응답\n(tool_name, arguments)
+
+  == 3. Tool Call 파싱 ==
+  Middleware -> Middleware: tool_function_params 파싱\n(JSON → dict)
+
+  == 4. HITL 승인 확인 ==
+  Middleware -> HITL: check_tool_approval(\n  tool_name,\n  tool_params,\n  metadata\n)
+
+  alt 이미 "Always Allow" 설정됨
+      HITL --> Middleware: return True (승인됨)
+  else 승인 필요
+      == 5. 승인 요청 전송 ==
+      HITL -> WS: emit("tool:approval:request", {\n  approval_id,\n  tool_call: {name, arguments},\n  chat_id\n})
+      WS -> Frontend: tool:approval:request 이벤트
+
+      == 6. 사용자 승인 UI ==
+      Frontend -> User: ToolApprovalModal 표시\n(도구명, 파라미터 표시)
+
+      alt 사용자 응답
+          User -> Frontend: "Approve" 클릭
+          Frontend -> WS: emit("tool:approval:response", {\n  approval_id,\n  status: "approved"\n})
+      else
+          User -> Frontend: "Always Allow" 클릭
+          Frontend -> WS: emit("tool:approval:response", {\n  approval_id,\n  status: "always_allow"\n})
+      else
+          User -> Frontend: "Deny" 클릭
+          Frontend -> WS: emit("tool:approval:response", {\n  approval_id,\n  status: "denied"\n})
+      end
+
+      == 7. 응답 처리 ==
+      WS -> HITL: handle_response(ApprovalResponse)
+      HITL -> HITL: asyncio.Event.set()\n(대기 해제)
+
+      alt status == "always_allow"
+          HITL -> HITL: _chat_allowed[chat_id].add(tool_name)
+          HITL --> Middleware: return True
+      else status == "approved"
+          HITL --> Middleware: return True
+      else status == "denied"
+          HITL --> Middleware: return False
+      else timeout (5분)
+          HITL -> WS: emit("tool:approval:timeout")
+          HITL --> Middleware: return False
+      end
+  end
+
+  == 8. Tool 실행 또는 거부 ==
+  alt approved == True
+      Middleware -> Middleware: allowed_params 필터링
+      Middleware -> Tool: execute(filtered_params)
+      Tool --> Middleware: tool_result
+      Middleware -> LLM: tool_result 전달
+      LLM --> Middleware: 최종 응답
+      Middleware --> Frontend: 스트리밍 응답
+      Frontend --> User: 응답 표시
+  else approved == False
+      Middleware -> LLM: "Tool execution denied by user"
+      LLM --> Middleware: 대체 응답
+      Middleware --> Frontend: 스트리밍 응답
+      Frontend --> User: 거부 메시지 표시
+  end
+
+  @enduml
+```
